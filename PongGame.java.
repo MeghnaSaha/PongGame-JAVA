@@ -1,0 +1,188 @@
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.*;
+
+public class PongGame extends JPanel implements ActionListener, KeyListener {
+    // Window size
+    static final int WIDTH = 800;
+    static final int HEIGHT = 500;
+
+    // Paddle
+    static final int PADDLE_WIDTH = 10;
+    static final int PADDLE_HEIGHT = 80;
+    int leftY = HEIGHT/2 - PADDLE_HEIGHT/2;
+    int rightY = HEIGHT/2 - PADDLE_HEIGHT/2;
+    int paddleSpeed = 6;
+
+    // Ball
+    int ballX = WIDTH/2;
+    int ballY = HEIGHT/2;
+    int ballSize = 12;
+    int ballVelX = 4;
+    int ballVelY = 3;
+
+    // Scores
+    int leftScore = 0;
+    int rightScore = 0;
+
+    // Game loop
+    Timer timer;
+    boolean upPressed = false, downPressed = false, wPressed = false, sPressed = false;
+
+    // AI toggle (if true, right paddle is AI)
+    boolean rightIsAI = false;
+
+    public PongGame() {
+        setPreferredSize(new Dimension(WIDTH, HEIGHT));
+        setBackground(Color.BLACK);
+        setFocusable(true);
+        addKeyListener(this);
+        timer = new Timer(1000/60, this); // 60 FPS
+        timer.start();
+    }
+
+    @Override
+    public void actionPerformed(ActionEvent e) {
+        update();
+        repaint();
+    }
+
+    void update() {
+        // Move left paddle (W/S)
+        if (wPressed) leftY -= paddleSpeed;
+        if (sPressed) leftY += paddleSpeed;
+
+        // Move right paddle (Up/Down) or AI
+        if (rightIsAI) {
+            // simple AI: follow the ball with a small delay
+            if (ballY < rightY + PADDLE_HEIGHT/2) rightY -= Math.min(paddleSpeed,  (rightY + PADDLE_HEIGHT/2) - ballY);
+            if (ballY > rightY + PADDLE_HEIGHT/2) rightY += Math.min(paddleSpeed, ballY - (rightY + PADDLE_HEIGHT/2));
+        } else {
+            if (upPressed) rightY -= paddleSpeed;
+            if (downPressed) rightY += paddleSpeed;
+        }
+
+        // Bounds checking for paddles
+        if (leftY < 0) leftY = 0;
+        if (leftY + PADDLE_HEIGHT > HEIGHT) leftY = HEIGHT - PADDLE_HEIGHT;
+        if (rightY < 0) rightY = 0;
+        if (rightY + PADDLE_HEIGHT > HEIGHT) rightY = HEIGHT - PADDLE_HEIGHT;
+
+        // Move ball
+        ballX += ballVelX;
+        ballY += ballVelY;
+
+        // Top/bottom collisions
+        if (ballY <= 0 || ballY + ballSize >= HEIGHT) {
+            ballVelY = -ballVelY;
+        }
+
+        // Left paddle collision
+        if (ballX <= PADDLE_WIDTH) {
+            if (ballY + ballSize >= leftY && ballY <= leftY + PADDLE_HEIGHT) {
+                ballVelX = Math.abs(ballVelX); // bounce right
+                // add slight vertical change based on hit location
+                int hitPos = (ballY + ballSize/2) - (leftY + PADDLE_HEIGHT/2);
+                ballVelY = hitPos / 10 + (ballVelY > 0 ? 1 : -1);
+            } else {
+                // Right player scores
+                rightScore++;
+                resetBall(true);
+            }
+        }
+
+        // Right paddle collision
+        if (ballX + ballSize >= WIDTH - PADDLE_WIDTH) {
+            if (ballY + ballSize >= rightY && ballY <= rightY + PADDLE_HEIGHT) {
+                ballVelX = -Math.abs(ballVelX); // bounce left
+                int hitPos = (ballY + ballSize/2) - (rightY + PADDLE_HEIGHT/2);
+                ballVelY = hitPos / 10 + (ballVelY > 0 ? 1 : -1);
+            } else {
+                // Left player scores
+                leftScore++;
+                resetBall(false);
+            }
+        }
+    }
+
+    void resetBall(boolean toLeft) {
+        ballX = WIDTH/2;
+        ballY = HEIGHT/2;
+        // start towards the side that was scored on (i.e., toLeft true means ball starts moving left)
+        ballVelX = toLeft ? -4 : 4;
+        ballVelY = (Math.random() > 0.5 ? 1 : -1) * (2 + (int)(Math.random()*3));
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+
+        // Antialiasing for nicer look
+        Graphics2D g2 = (Graphics2D) g;
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        // Draw center line
+        g2.setColor(Color.WHITE);
+        for (int y = 0; y < HEIGHT; y += 25) {
+            g2.fillRect(WIDTH/2 - 2, y, 4, 15);
+        }
+
+        // Draw paddles
+        g2.fillRect(0, leftY, PADDLE_WIDTH, PADDLE_HEIGHT);
+        g2.fillRect(WIDTH - PADDLE_WIDTH, rightY, PADDLE_WIDTH, PADDLE_HEIGHT);
+
+        // Draw ball
+        g2.fillOval(ballX, ballY, ballSize, ballSize);
+
+        // Draw scores
+        g2.setFont(new Font("SansSerif", Font.BOLD, 36));
+        g2.drawString(String.valueOf(leftScore), WIDTH/2 - 80, 50);
+        g2.drawString(String.valueOf(rightScore), WIDTH/2 + 50, 50);
+
+        // Instructions
+        g2.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        g2.drawString("W/S: Left paddle", 10, HEIGHT - 10);
+        g2.drawString("Up/Down: Right paddle (toggle AI with SPACE)", 200, HEIGHT - 10);
+        g2.drawString("Press R to reset scores", 520, HEIGHT - 10);
+    }
+
+    // KeyListener
+    public void keyPressed(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k == KeyEvent.VK_UP) upPressed = true;
+        if (k == KeyEvent.VK_DOWN) downPressed = true;
+        if (k == KeyEvent.VK_W) wPressed = true;
+        if (k == KeyEvent.VK_S) sPressed = true;
+        if (k == KeyEvent.VK_SPACE) rightIsAI = !rightIsAI; // toggle AI
+        if (k == KeyEvent.VK_R) { leftScore = 0; rightScore = 0; }
+    }
+
+    public void keyReleased(KeyEvent e) {
+        int k = e.getKeyCode();
+        if (k == KeyEvent.VK_UP) upPressed = false;
+        if (k == KeyEvent.VK_DOWN) downPressed = false;
+        if (k == KeyEvent.VK_W) wPressed = false;
+        if (k == KeyEvent.VK_S) sPressed = false;
+    }
+
+    public void keyTyped(KeyEvent e) {}
+
+    // Main: create window
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(() -> {
+            JFrame frame = new JFrame("Pong Game - Java");
+            PongGame game = new PongGame();
+            frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+            frame.setResizable(false);
+            frame.add(game);
+            frame.pack();
+            frame.setLocationRelativeTo(null);
+            frame.setVisible(true);
+
+            // Optionally show a simple dialog about controls
+            JOptionPane.showMessageDialog(frame,
+                    "Controls:\nW/S = Left paddle\nUp/Down = Right paddle\nSPACE = Toggle right AI\nR = Reset scores",
+                    "Pong Controls", JOptionPane.INFORMATION_MESSAGE);
+        });
+    }
+}
